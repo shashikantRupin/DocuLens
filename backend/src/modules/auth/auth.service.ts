@@ -161,7 +161,7 @@ export class AuthService {
     const otpExpiresAt = new Date(Date.now() + RESET_OTP_TTL_MS);
     const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
 
-    await PasswordResetTokenModel.create({
+    const resetRecord = await PasswordResetTokenModel.create({
       userId: user._id,
       tokenHash,
       otpHash,
@@ -173,7 +173,13 @@ export class AuthService {
     });
 
     const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${rawToken}`;
-    await emailService.sendPasswordResetEmail(user.email, user.name, resetUrl, otp);
+    try {
+      await emailService.sendPasswordResetEmail(user.email, user.name, resetUrl, otp);
+    } catch (err) {
+      // Roll back the token so a failed email delivery does not lock the user out for 2 minutes
+      await PasswordResetTokenModel.deleteOne({ _id: resetRecord._id }).catch(() => undefined);
+      throw err;
+    }
 
     return { message: genericMessage, otpExpiresInSeconds: 120 };
   }

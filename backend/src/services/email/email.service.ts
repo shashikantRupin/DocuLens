@@ -14,6 +14,24 @@ export interface EmailProvider {
   send(payload: EmailPayload): Promise<{ id: string; delivered: boolean }>;
 }
 
+function parseFromAddress(): { name: string; email: string } {
+  const raw = (env.EMAIL_FROM || env.EMAIL_USER || 'ViralLens <noreply@virallens.local>').trim();
+  const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) {
+    const parsedEmail = match[2].trim();
+    const fallbackEmail =
+      parsedEmail === 'noreply@virallens.local' && env.EMAIL_USER ? env.EMAIL_USER : parsedEmail;
+    return {
+      name: match[1].replace(/^["']|["']$/g, '').trim() || 'ViralLens',
+      email: fallbackEmail,
+    };
+  }
+  return {
+    name: 'ViralLens',
+    email: raw,
+  };
+}
+
 class SmtpEmailProvider implements EmailProvider {
   private transporter: Transporter | null = null;
 
@@ -32,6 +50,9 @@ class SmtpEmailProvider implements EmailProvider {
         host: env.EMAIL_HOST,
         port: env.EMAIL_PORT,
         secure: env.EMAIL_PORT === 465,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
         auth: {
           user: env.EMAIL_USER,
           pass: env.EMAIL_PASS,
@@ -42,12 +63,80 @@ class SmtpEmailProvider implements EmailProvider {
     return this.transporter;
   }
 
+  private async sendViaBrevo(payload: EmailPayload): Promise<{ id: string; delivered: boolean }> {
+    const sender = parseFromAddress();
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-key': env.BREVO_API_KEY!,
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: payload.to }],
+        subject: payload.subject,
+        htmlContent: payload.html,
+        textContent: payload.text,
+      }),
+    });
+
+    if (!response.ok) {
+      const details = await response.text().catch(() => '');
+      logger.error('Brevo HTTPS email delivery failed', {
+        status: response.status,
+        details: details.slice(0, 300),
+        to: payload.to,
+      });
+      throw new ServiceUnavailableError('Failed to send email via Brevo API');
+    }
+
+    const data = (await response.json().catch(() => ({}))) as { messageId?: string };
+    return { id: data.messageId || 'brevo-sent', delivered: true };
+  }
+
+  private async sendViaResend(payload: EmailPayload): Promise<{ id: string; delivered: boolean }> {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM || env.EMAIL_USER,
+        to: [payload.to],
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+      }),
+    });
+
+    if (!response.ok) {
+      const details = await response.text().catch(() => '');
+      logger.error('Resend HTTPS email delivery failed', {
+        status: response.status,
+        details: details.slice(0, 300),
+        to: payload.to,
+      });
+      throw new ServiceUnavailableError('Failed to send email via Resend API');
+    }
+
+    const data = (await response.json().catch(() => ({}))) as { id?: string };
+    return { id: data.id || 'resend-sent', delivered: true };
+  }
+
   async send(payload: EmailPayload): Promise<{ id: string; delivered: boolean }> {
+    if (env.BREVO_API_KEY) {
+      return this.sendViaBrevo(payload);
+    }
+    if (env.RESEND_API_KEY) {
+      return this.sendViaResend(payload);
+    }
+
     const transporter = this.getTransporter();
     if (!transporter) {
       if (env.NODE_ENV === 'production') {
         throw new ServiceUnavailableError(
-          'SMTP email service is not configured. Please set EMAIL_USER and EMAIL_PASS.'
+          'Email service is not configured. Set BREVO_API_KEY / RESEND_API_KEY (recommended on Render) or EMAIL_USER and EMAIL_PASS.'
         );
       }
       logger.warn('SMTP credentials are not configured; email delivery skipped in non-production', {
@@ -68,11 +157,18 @@ class SmtpEmailProvider implements EmailProvider {
 
       return { id: info.messageId || 'sent', delivered: true };
     } catch (err) {
+      const errorCode =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : undefined;
       logger.error('SMTP email delivery failed', {
+        errorCode,
         errorMessage: err instanceof Error ? err.message : 'unknown',
+        host: env.EMAIL_HOST,
+        port: env.EMAIL_PORT,
         to: payload.to,
       });
-      throw new ServiceUnavailableError('Failed to send email via SMTP');
+      throw new ServiceUnavailableError(
+        'Failed to send email via SMTP (note: Render free tier blocks SMTP ports 465/587; set BREVO_API_KEY or RESEND_API_KEY for HTTPS email delivery).'
+      );
     }
   }
 }

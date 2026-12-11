@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ApiClientError, apiFetch, clearAuthToken } from '@/lib/api';
 import { UserDto } from '@/types/api';
 
@@ -19,9 +19,13 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const pathname = usePathname();
+  const isRecoveryRoute =
+    pathname === '/forgot-password' || pathname === '/reset-password';
 
   const { data: user = null, isLoading, refetch } = useQuery<UserDto | null>({
     queryKey: ['auth-me'],
+    enabled: !isRecoveryRoute,
     queryFn: async () => {
       try {
         const res = await apiFetch<{ user: UserDto }>('/auth/me');

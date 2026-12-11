@@ -21,6 +21,8 @@ const envSchema = z.object({
   EMAIL_USER: z.string().optional(),
   EMAIL_PASS: z.string().optional(),
   EMAIL_FROM: z.string().default('ViralLens <noreply@virallens.local>'),
+  RESEND_API_KEY: z.string().optional(),
+  BREVO_API_KEY: z.string().optional(),
 
   GROQ_API_KEY: z.string().optional(),
   GROQ_CHAT_MODEL: z.string().default('openai/gpt-oss-120b'),
