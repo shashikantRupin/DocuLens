@@ -288,7 +288,7 @@ export default function DashboardPage() {
                 {data.recentDocuments.map((doc) => (
                   <Link
                     key={doc.id}
-                    href={`/documents/${doc.id}`}
+                    href={`/documents/view?id=${doc.id}`}
                     className="flex items-center justify-between gap-3 py-3 hover:bg-slate-50 dark:hover:bg-white/[0.04] -mx-2.5 px-2.5 rounded-xl transition-colors group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -355,7 +355,7 @@ export default function DashboardPage() {
                 {data.recentConversations.map((conv) => (
                   <Link
                     key={conv.id}
-                    href={`/chat/${conv.id}`}
+                    href={`/chat?id=${conv.id}`}
                     className="flex items-center justify-between gap-3 py-3 hover:bg-slate-50 dark:hover:bg-white/[0.04] -mx-2.5 px-2.5 rounded-xl transition-colors group"
                   >
                     <div className="flex items-center gap-3 min-w-0">

@@ -207,7 +207,7 @@ export default function ChatHistoryPage() {
                   <Card key={conv.id} className="glass-surface-hover">
                     <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
                       <Link
-                        href={`/chat/${conv.id}`}
+                        href={`/chat?id=${conv.id}`}
                         className="flex items-start gap-3.5 min-w-0 flex-1 group"
                       >
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-100 bg-violet-50 text-violet-600 dark:border-violet-400/25 dark:bg-violet-500/12 dark:text-violet-300 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
@@ -241,7 +241,7 @@ export default function ChatHistoryPage() {
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Button size="sm" variant="outline" asChild>
-                          <Link href={`/chat/${conv.id}`}>
+                          <Link href={`/chat?id=${conv.id}`}>
                             Open <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </Link>
                         </Button>

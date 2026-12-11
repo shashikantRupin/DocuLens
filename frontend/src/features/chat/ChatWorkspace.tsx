@@ -60,9 +60,14 @@ export function ChatWorkspace({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const docPickerRef = useRef<HTMLDivElement>(null);
 
-  const [overrideConvId, setOverrideConvId] = useState<string | null | undefined>(undefined);
+  const [overrideConv, setOverrideConv] = useState<{
+    baseInitialId: string | undefined;
+    value: string | null;
+  } | null>(null);
   const activeConversationId =
-    overrideConvId === undefined ? initialConversationId : overrideConvId ?? undefined;
+    overrideConv && overrideConv.baseInitialId === initialConversationId
+      ? overrideConv.value ?? undefined
+      : initialConversationId;
   const [manualDocIds, setManualDocIds] = useState<string[] | null>(null);
   const [showDocPicker, setShowDocPicker] = useState(false);
   const [mobileThreadsOpen, setMobileThreadsOpen] = useState(false);
@@ -156,7 +161,7 @@ export function ChatWorkspace({
       setQuestion('');
 
       const isNew = !activeConversationId;
-      setOverrideConvId(result.conversation.id);
+      setOverrideConv({ baseInitialId: initialConversationId, value: result.conversation.id });
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['conversations'] }),
@@ -166,7 +171,7 @@ export function ChatWorkspace({
       ]);
 
       if (isNew) {
-        router.replace(`/chat/${result.conversation.id}`);
+        router.replace(`/chat?id=${result.conversation.id}`);
       }
     },
     onError: (err, promptText) => {
@@ -208,7 +213,7 @@ export function ChatWorkspace({
         queryClient.invalidateQueries({ queryKey: ['command-conversations'] }),
       ]);
       if (activeConversationId === deletedId) {
-        setOverrideConvId(null);
+        setOverrideConv({ baseInitialId: initialConversationId, value: null });
         setManualDocIds(null);
         setActiveCitation(null);
         router.push('/chat');
@@ -240,7 +245,7 @@ export function ChatWorkspace({
   const selectedDocsMeta = completedDocs.filter((d) => selectedDocIds.includes(d.id));
 
   const resetToNewChat = () => {
-    setOverrideConvId(null);
+    setOverrideConv({ baseInitialId: initialConversationId, value: null });
     setManualDocIds(null);
     setActiveCitation(null);
     setLastFailedQuestion(null);
@@ -327,9 +332,9 @@ export function ChatWorkspace({
                       onClick={() => {
                         setActiveCitation(null);
                         setManualDocIds(null);
-                        setOverrideConvId(conv.id);
+                        setOverrideConv({ baseInitialId: initialConversationId, value: conv.id });
                         setMobileThreadsOpen(false);
-                        router.push(`/chat/${conv.id}`);
+                        router.push(`/chat?id=${conv.id}`);
                       }}
                       className="flex-1 min-w-0 text-left cursor-pointer"
                     >

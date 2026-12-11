@@ -58,7 +58,7 @@ export function DocumentViewerPanel({ citation, onClose }: DocumentViewerPanelPr
         <div className="flex items-center gap-1 shrink-0">
           <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Open document details">
             <Link
-              href={`/documents/${citation.documentId}?page=${page}&highlight=${encodeURIComponent(
+              href={`/documents/view?id=${citation.documentId}&page=${page}&highlight=${encodeURIComponent(
                 citation.snippet.slice(0, 80)
               )}`}
             >

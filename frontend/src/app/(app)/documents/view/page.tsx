@@ -15,7 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
@@ -38,12 +38,11 @@ import { formatBytes, formatDate } from '@/lib/utils';
 import { DocumentDto, DocumentPageDto, DocumentVersionDto } from '@/types/api';
 
 function DocumentDetailsContent() {
-  const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const documentId = params.id;
+  const documentId = searchParams.get('id') || '';
   const initialPage = Number(searchParams.get('page') || 1) || 1;
   const highlightText = searchParams.get('highlight') || '';
 
@@ -55,6 +54,7 @@ function DocumentDetailsContent() {
 
   const { data: docPagesData, isLoading, isError, error } = useQuery({
     queryKey: ['document-pages', documentId],
+    enabled: Boolean(documentId),
     queryFn: async () => {
       const res = await apiFetch<{ document: DocumentDto; pages: DocumentPageDto[] }>(
         `/documents/${documentId}/pages`
@@ -65,6 +65,7 @@ function DocumentDetailsContent() {
 
   const { data: versionsData } = useQuery({
     queryKey: ['document-versions', documentId],
+    enabled: Boolean(documentId),
     queryFn: async () => {
       const res = await apiFetch<{ versions: DocumentVersionDto[] }>(
         `/documents/${documentId}/versions`
@@ -90,6 +91,25 @@ function DocumentDetailsContent() {
       toast.error(err instanceof Error ? err.message : 'Failed to delete document');
     },
   });
+
+  if (!documentId) {
+    return (
+      <div className="mx-auto max-w-4xl p-6 lg:p-8">
+        <Card className="border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10">
+          <CardContent className="p-8 text-center space-y-3">
+            <AlertCircle className="mx-auto h-8 w-8 text-rose-500 dark:text-rose-400" strokeWidth={1.75} />
+            <p className="font-semibold text-slate-900 dark:text-slate-100">Document unavailable</p>
+            <p className="text-sm text-rose-700 dark:text-rose-200/80">
+              No document ID was provided in the URL.
+            </p>
+            <Button variant="outline" asChild>
+              <Link href="/documents">Back to My Documents</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

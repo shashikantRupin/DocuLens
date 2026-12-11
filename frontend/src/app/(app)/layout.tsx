@@ -34,7 +34,9 @@ function ProtectedShell({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     if (!isLoading && !user) {
-      router.replace(`/login?next=${encodeURIComponent(pathname || '/dashboard')}`);
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      const target = `${pathname || '/dashboard'}${search}`;
+      router.replace(`/login?next=${encodeURIComponent(target)}`);
     }
   }, [isLoading, user, router, pathname]);
 

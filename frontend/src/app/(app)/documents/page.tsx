@@ -307,7 +307,7 @@ export default function DocumentsPage() {
                         <StatusBadge status={doc.processingStatus} />
                       </div>
 
-                      <Link href={`/documents/${doc.id}`} className="block">
+                      <Link href={`/documents/view?id=${doc.id}`} className="block">
                         <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-cyan-300 transition-colors">
                           {doc.originalFilename}
                         </p>
@@ -338,7 +338,7 @@ export default function DocumentsPage() {
                           </Button>
                         )}
                         <Button size="icon" variant="ghost" className="h-8 w-8" asChild>
-                          <Link href={`/documents/${doc.id}`} title="Inspect document">
+                          <Link href={`/documents/view?id=${doc.id}`} title="Inspect document">
                             <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </Link>
                         </Button>
@@ -443,7 +443,7 @@ export default function DocumentsPage() {
                         </td>
                         <td className="px-4 py-3.5">
                           <Link
-                            href={`/documents/${doc.id}`}
+                            href={`/documents/view?id=${doc.id}`}
                             className="flex items-center gap-3 group"
                           >
                             <FileTypeBadge mimeType={doc.mimeType} />
@@ -487,7 +487,7 @@ export default function DocumentsPage() {
                               </Button>
                             )}
                             <Button size="sm" variant="ghost" asChild>
-                              <Link href={`/documents/${doc.id}`} title="View document details">
+                              <Link href={`/documents/view?id=${doc.id}`} title="View document details">
                                 <Eye className="h-4 w-4" strokeWidth={1.75} />
                                 <span className="sr-only xl:not-sr-only">View</span>
                               </Link>

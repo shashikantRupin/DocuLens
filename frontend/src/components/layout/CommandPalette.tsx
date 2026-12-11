@@ -176,7 +176,7 @@ export function CommandPalette({ open, onOpenChange, onOpenUpload }: CommandPale
                   <button
                     key={doc.id}
                     type="button"
-                    onClick={() => navigate(`/documents/${doc.id}`)}
+                    onClick={() => navigate(`/documents/view?id=${doc.id}`)}
                     className="flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -209,7 +209,7 @@ export function CommandPalette({ open, onOpenChange, onOpenUpload }: CommandPale
                   <button
                     key={conv.id}
                     type="button"
-                    onClick={() => navigate(`/chat/${conv.id}`)}
+                    onClick={() => navigate(`/chat?id=${conv.id}`)}
                     className="flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">

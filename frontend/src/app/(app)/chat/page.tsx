@@ -6,6 +6,7 @@ import { ChatWorkspace } from '@/features/chat/ChatWorkspace';
 
 function ChatPageInner() {
   const searchParams = useSearchParams();
+  const conversationId = searchParams.get('id') || undefined;
   const docId = searchParams.get('docId') || undefined;
   const docIdsParam = searchParams.get('docIds') || '';
   const initialDocIds = docIdsParam
@@ -15,7 +16,13 @@ function ChatPageInner() {
         .filter(Boolean)
     : undefined;
 
-  return <ChatWorkspace initialDocId={docId} initialDocIds={initialDocIds} />;
+  return (
+    <ChatWorkspace
+      initialConversationId={conversationId}
+      initialDocId={docId}
+      initialDocIds={initialDocIds}
+    />
+  );
 }
 
 export default function ChatPage() {
