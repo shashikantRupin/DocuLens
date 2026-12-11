@@ -1,0 +1,155 @@
+import nodemailer, { Transporter } from 'nodemailer';
+import { env } from '../../config/env';
+import { ServiceUnavailableError } from '../../utils/errors';
+import { logger } from '../../utils/logger';
+
+export interface EmailPayload {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+export interface EmailProvider {
+  send(payload: EmailPayload): Promise<{ id: string; delivered: boolean }>;
+}
+
+class SmtpEmailProvider implements EmailProvider {
+  private transporter: Transporter | null = null;
+
+  private getTransporter(): Transporter | null {
+    if (
+      !env.EMAIL_USER ||
+      !env.EMAIL_PASS ||
+      env.EMAIL_USER === 'your-email@gmail.com' ||
+      env.EMAIL_PASS === 'your-gmail-app-password'
+    ) {
+      return null;
+    }
+
+    if (!this.transporter) {
+      this.transporter = nodemailer.createTransport({
+        host: env.EMAIL_HOST,
+        port: env.EMAIL_PORT,
+        secure: env.EMAIL_PORT === 465,
+        auth: {
+          user: env.EMAIL_USER,
+          pass: env.EMAIL_PASS,
+        },
+      });
+    }
+
+    return this.transporter;
+  }
+
+  async send(payload: EmailPayload): Promise<{ id: string; delivered: boolean }> {
+    const transporter = this.getTransporter();
+    if (!transporter) {
+      if (env.NODE_ENV === 'production') {
+        throw new ServiceUnavailableError(
+          'SMTP email service is not configured. Please set EMAIL_USER and EMAIL_PASS.'
+        );
+      }
+      logger.warn('SMTP credentials are not configured; email delivery skipped in non-production', {
+        to: payload.to,
+        subject: payload.subject,
+      });
+      return { id: 'dev-not-sent', delivered: false };
+    }
+
+    try {
+      const info = await transporter.sendMail({
+        from: env.EMAIL_FROM || env.EMAIL_USER,
+        to: payload.to,
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+      });
+
+      return { id: info.messageId || 'sent', delivered: true };
+    } catch (err) {
+      logger.error('SMTP email delivery failed', {
+        errorMessage: err instanceof Error ? err.message : 'unknown',
+        to: payload.to,
+      });
+      throw new ServiceUnavailableError('Failed to send email via SMTP');
+    }
+  }
+}
+
+export class EmailService {
+  constructor(private provider: EmailProvider = new SmtpEmailProvider()) {}
+
+  setProvider(provider: EmailProvider): void {
+    this.provider = provider;
+  }
+
+  async sendPasswordResetEmail(to: string, name: string, resetUrl: string): Promise<void> {
+    const safeName = escapeHtml(name);
+    const safeUrl = escapeHtml(resetUrl);
+
+    await this.provider.send({
+      to,
+      subject: 'Reset your ViralLens password',
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; color: #0f172a;">
+          <h2 style="margin: 0 0 16px; font-size: 20px; color: #1d4ed8;">ViralLens</h2>
+          <p style="margin: 0 0 16px; line-height: 1.6;">Hi ${safeName},</p>
+          <p style="margin: 0 0 24px; line-height: 1.6;">
+            We received a request to reset your password. Click the button below to choose a new password. This link expires in <strong>15 minutes</strong> and can only be used once.
+          </p>
+          <p style="margin: 0 0 24px;">
+            <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600;">
+              Reset Password
+            </a>
+          </p>
+          <p style="margin: 0 0 12px; font-size: 13px; color: #475569; line-height: 1.5;">
+            If the button does not work, copy and paste this URL into your browser:<br />
+            <span style="word-break: break-all;">${safeUrl}</span>
+          </p>
+          <p style="margin: 24px 0 0; font-size: 13px; color: #64748b;">
+            If you did not request a password reset, you can safely ignore this email.
+          </p>
+        </div>
+      `,
+      text: `Hi ${name},\n\nReset your ViralLens password using this link (expires in 15 minutes, single-use):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
+    });
+  }
+
+  async sendVerificationEmail(to: string, name: string, verifyUrl: string): Promise<void> {
+    const safeName = escapeHtml(name);
+    const safeUrl = escapeHtml(verifyUrl);
+
+    await this.provider.send({
+      to,
+      subject: 'Verify your ViralLens email address',
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; color: #0f172a;">
+          <h2 style="margin: 0 0 16px; font-size: 20px; color: #1d4ed8;">Welcome to ViralLens</h2>
+          <p style="margin: 0 0 16px; line-height: 1.6;">Hi ${safeName},</p>
+          <p style="margin: 0 0 24px; line-height: 1.6;">
+            Please verify your email address to complete your account setup. This link expires in 24 hours.
+          </p>
+          <p style="margin: 0 0 24px;">
+            <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600;">
+              Verify Email
+            </a>
+          </p>
+          <p style="margin: 0; font-size: 13px; color: #64748b; word-break: break-all;">${safeUrl}</p>
+        </div>
+      `,
+      text: `Hi ${name},\n\nVerify your ViralLens email address:\n${verifyUrl}\n`,
+    });
+  }
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export const emailService = new EmailService();
