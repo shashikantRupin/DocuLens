@@ -30,7 +30,7 @@ Many document chat demos sacrifice accuracy, privacy boundaries, or version inte
 
 - **Frontend**: Next.js 16 (App Router, Turbopack), TypeScript (strict), Tailwind CSS v4, Radix UI / shadcn-style primitives, React Hook Form, Zod, TanStack Query, Lucide Icons, `react-markdown` + `remark-gfm`, Sonner.
 - **Backend**: Node.js, Express 5, TypeScript (strict), MongoDB Atlas + Mongoose, `jsonwebtoken`, `bcryptjs`, `helmet`, `express-rate-limit`, `cookie-parser`, `multer`, Zod v4.
-- **AI & Parsing**: OpenAI API (`text-embedding-3-small`, `gpt-4o-mini` configurable), MongoDB Atlas Vector Search (`$vectorSearch`), `pdfjs-dist`, `mammoth`, `cheerio`.
+- **AI & Parsing**: Groq API (`openai/gpt-oss-120b`, OpenAI-compatible SDK) + free local HuggingFace `@huggingface/transformers` embeddings (`Xenova/all-MiniLM-L6-v2`, 384-dim) with optional OpenAI API support, MongoDB Atlas Vector Search (`$vectorSearch`), `pdfjs-dist`, `mammoth`, `cheerio`.
 - **Email & Storage**: Nodemailer (Gmail SMTP) transactional email; `StorageProvider` abstraction (`LocalStorageProvider` for dev, `CloudObjectStorageProvider` blueprint for S3/R2).
 - **Testing**: Vitest, Supertest, `mongodb-memory-server`.
 
@@ -86,13 +86,13 @@ backend/ (Express 5 + TypeScript)
    - File saved via `StorageProvider`.
    - `DocumentParserService` extracts text per page and reconstructs aligned columns into Markdown tables.
    - `DocumentChunkingService` splits content into overlapping chunks (`RAG_CHUNK_SIZE=1200`, `RAG_CHUNK_OVERLAP=200`) while keeping table headers intact and preserving `pageNumber`, `chunkIndex`, and `sectionTitle`.
-   - `EmbeddingsService` batches chunks to OpenAI (`text-embedding-3-small`) and persists `DocumentChunk` records with `userId`, `documentId`, `documentVersionId`, and `isActiveVersion`.
+   - `EmbeddingsService` batches chunks locally with `@huggingface/transformers` (`Xenova/all-MiniLM-L6-v2`, 384-dim) — or OpenAI if configured — and persists `DocumentChunk` records with `userId`, `documentId`, `documentVersionId`, and `isActiveVersion`.
 2. **Retrieval & Grounded Generation**:
    - Follow-up questions are contextualized into standalone search queries using recent turns (without trusting old messages over current document evidence).
    - Query vector is searched via MongoDB Atlas `$vectorSearch` with mandatory pre-filters `{ userId, isActiveVersion: true }` (and optional owned `documentId` list).
    - Results below `RAG_MIN_SCORE` (`0.62` default) are discarded.
    - If no chunks qualify, ViralLens returns `"I couldn't find sufficient information in your uploaded documents to answer this question."` with `citations: []`.
-   - Otherwise, sanitized excerpts are wrapped in `<document_context>` tags, answered by OpenAI at low temperature (`0.1`), and mapped to structured inline citations `[1]`, `[2]`.
+   - Otherwise, sanitized excerpts are wrapped in `<document_context>` tags, answered by Groq (`openai/gpt-oss-120b`, or OpenAI if `AI_PROVIDER=openai`) at low temperature (`0.1`), and mapped to structured inline citations `[1]`, `[2]`.
 
 ---
 
@@ -147,7 +147,7 @@ Storing an `embedding` array in MongoDB does **not** make it vector-searchable u
     {
       "type": "vector",
       "path": "embedding",
-      "numDimensions": 1536,
+      "numDimensions": 384,
       "similarity": "cosine"
     },
     {
@@ -170,7 +170,7 @@ Storing an `embedding` array in MongoDB does **not** make it vector-searchable u
 }
 ```
 
-> **Note**: If you change `OPENAI_EMBEDDING_MODEL` to a model with different dimensions (e.g. `text-embedding-3-large` at `3072`), update both `OPENAI_EMBEDDING_DIMENSIONS` in `.env` and `numDimensions` in the Atlas Vector Index.
+> **Note**: `384` dimensions matches the free default `Xenova/all-MiniLM-L6-v2` local embeddings model. If you switch to OpenAI `text-embedding-3-small`, set `numDimensions` to `1536`.
 
 ---
 
@@ -186,7 +186,9 @@ cp frontend/.env.example frontend/.env.local
 Required backend variables:
 - `MONGO_URI`: MongoDB Atlas connection string.
 - `JWT_SECRET`: Strong random string (>= 32 chars).
-- `OPENAI_API_KEY`: OpenAI API key for embeddings and chat completions.
+- `AI_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_CHAT_MODEL=openai/gpt-oss-120b`: Free-tier Groq LLM API key and model.
+- `EMBEDDING_PROVIDER=local`, `LOCAL_EMBEDDING_MODEL=Xenova/all-MiniLM-L6-v2`: Free local neural embeddings (zero API key required).
+- `OPENAI_API_KEY` (optional): Only needed if switching `AI_PROVIDER=openai` or `EMBEDDING_PROVIDER=openai`.
 - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM`: SMTP credentials (e.g., Gmail SMTP with an App Password) for password reset and verification emails.
 - `FRONTEND_URL`: `http://localhost:3000` in development.
 - `VECTOR_SEARCH_MODE`: `atlas` for MongoDB Atlas (or `local` for local non-Atlas MongoDB testing).

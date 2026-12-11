@@ -6,10 +6,11 @@ This document describes the AI configuration, core system prompts, RAG retrieval
 
 ## 1. AI Model Configuration
 
-ViralLens uses the official `openai` SDK with configurable models via environment variables:
+ViralLens defaults to a **100% free-of-cost AI stack** while remaining configurable for OpenAI:
 
-- **Embeddings**: `OPENAI_EMBEDDING_MODEL=text-embedding-3-small` (`1536` dimensions, cosine similarity).
-- **Chat Completions**: `OPENAI_CHAT_MODEL=gpt-4o-mini` (low temperature `0.1` for deterministic, evidence-grounded answers).
+- **Embeddings (Free Local)**: `@huggingface/transformers` running `Xenova/all-MiniLM-L6-v2` (`384` dimensions, mean-pooled & L2-normalized) locally inside Node.js (`EMBEDDING_PROVIDER=local`).
+- **Chat Completions (Free Groq Tier)**: Groq API (`https://api.groq.com/openai/v1`) via the OpenAI-compatible SDK using `openai/gpt-oss-120b` with `reasoning_effort: "low"` and low temperature (`0.1`) (`AI_PROVIDER=groq`).
+- **Optional Paid Fallback**: Set `AI_PROVIDER=openai` and/or `EMBEDDING_PROVIDER=openai` with `OPENAI_API_KEY`.
 - **Vector Retrieval**: MongoDB Atlas `$vectorSearch` (`ATLAS_VECTOR_INDEX_NAME=vector_index`), `RAG_TOP_K=6`, `RAG_MIN_SCORE=0.62`.
 
 ---

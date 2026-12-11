@@ -12,6 +12,7 @@ const SENSITIVE_KEYS = new Set([
   'cookie',
   'apikey',
   'openai_api_key',
+  'groq_api_key',
   'email_pass',
   'smtp_pass',
   'mongo_uri',
@@ -20,7 +21,12 @@ const SENSITIVE_KEYS = new Set([
 function redactValue(value: unknown, depth = 0): unknown {
   if (depth > 5 || value === null || value === undefined) return value;
   if (typeof value === 'string') {
-    if (value.startsWith('Bearer ') || value.startsWith('sk-') || value.startsWith('re_')) {
+    if (
+      value.startsWith('Bearer ') ||
+      value.startsWith('sk-') ||
+      value.startsWith('gsk_') ||
+      value.startsWith('re_')
+    ) {
       return '[REDACTED]';
     }
     return value;

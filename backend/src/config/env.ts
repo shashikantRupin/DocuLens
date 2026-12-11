@@ -22,6 +22,14 @@ const envSchema = z.object({
   EMAIL_PASS: z.string().optional(),
   EMAIL_FROM: z.string().default('ViralLens <noreply@virallens.local>'),
 
+  AI_PROVIDER: z.enum(['groq', 'openai']).default('groq'),
+  GROQ_API_KEY: z.string().optional(),
+  GROQ_CHAT_MODEL: z.string().default('openai/gpt-oss-120b'),
+
+  EMBEDDING_PROVIDER: z.enum(['local', 'openai']).default('local'),
+  LOCAL_EMBEDDING_MODEL: z.string().default('Xenova/all-MiniLM-L6-v2'),
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(384),
+
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_CHAT_MODEL: z.string().default('gpt-4o-mini'),
   OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
