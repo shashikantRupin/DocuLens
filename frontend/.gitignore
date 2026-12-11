@@ -10,8 +10,13 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
+# testing & test files
 /coverage
+/__tests__/
+**/*.test.*
+**/*.spec.*
+/test-results
+/playwright-report
 
 # next.js
 /.next/
@@ -22,7 +27,15 @@
 
 # misc
 .DS_Store
+
+# security, keys & secrets
 *.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.secret
+*credentials*.json
 
 # debug
 npm-debug.log*
@@ -30,7 +43,8 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files
+.env
 .env*
 !.env.example
 

@@ -30,9 +30,13 @@ export function ReplaceDocumentDialog({
         <DialogHeader>
           <DialogTitle>Replace Document Version</DialogTitle>
           <DialogDescription>
-            Upload a newer version for <strong>{document.originalFilename}</strong> (currently v
-            {document.activeVersionNumber}). The previous active version stays live if processing
-            fails, and obsolete embeddings are removed automatically once the new version activates.
+            Upload a newer version for{' '}
+            <strong className="text-slate-900 dark:text-slate-100">
+              {document.originalFilename}
+            </strong>{' '}
+            (currently v{document.activeVersionNumber}). The previous active version stays live if
+            processing fails, and obsolete embeddings are removed automatically once the new version
+            activates.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4">

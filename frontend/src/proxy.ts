@@ -7,6 +7,7 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSessionCookie = Boolean(request.cookies.get('virallens_token')?.value);
 
+  const isLanding = pathname === '/';
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
@@ -14,20 +15,19 @@ export function proxy(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 
+  // Redirect authenticated users away from `/` and auth pages straight to Dashboard
+  if ((isLanding || isAuthPage) && hasSessionCookie) {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+
   // Fast server-side redirect when running on same host (e.g., localhost)
   if (isProtected && !hasSessionCookie) {
-    // Allow client guard fallback if cross-domain cookies are used in production,
-    // except when the user explicitly has no cookie on localhost.
     const host = request.headers.get('host') || '';
     if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
       const loginUrl = new URL('/login', request.url);
       loginUrl.searchParams.set('next', pathname);
       return NextResponse.redirect(loginUrl);
     }
-  }
-
-  if (isAuthPage && hasSessionCookie) {
-    return NextResponse.redirect(new URL('/dashboard', request.url));
   }
 
   return NextResponse.next();

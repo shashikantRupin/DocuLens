@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowRight,
+  FileText,
   Loader2,
   MessageSquare,
+  MessageSquarePlus,
   Pencil,
   Search,
   Trash2,
@@ -28,6 +30,22 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { apiFetch } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
 import { ConversationDto } from '@/types/api';
+
+type TimeBucket = 'Today' | 'Yesterday' | 'Last 7 Days' | 'Older';
+
+function getTimeBucket(dateInput: string): TimeBucket {
+  const date = new Date(dateInput);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86400000;
+  const startOfWeek = startOfToday - 6 * 86400000;
+  const ts = date.getTime();
+
+  if (ts >= startOfToday) return 'Today';
+  if (ts >= startOfYesterday) return 'Yesterday';
+  if (ts >= startOfWeek) return 'Last 7 Days';
+  return 'Older';
+}
 
 export default function ChatHistoryPage() {
   const queryClient = useQueryClient();
@@ -59,7 +77,10 @@ export default function ChatHistoryPage() {
     onSuccess: async () => {
       toast.success('Conversation renamed');
       setRenameTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['conversations'] }),
+        queryClient.invalidateQueries({ queryKey: ['command-conversations'] }),
+      ]);
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : 'Rename failed');
@@ -76,6 +97,7 @@ export default function ChatHistoryPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['conversations'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['command-conversations'] }),
       ]);
     },
     onError: (err) => {
@@ -83,25 +105,52 @@ export default function ChatHistoryPage() {
     },
   });
 
+  const grouped = useMemo(() => {
+    const conversations = data || [];
+    const buckets: Record<TimeBucket, ConversationDto[]> = {
+      Today: [],
+      Yesterday: [],
+      'Last 7 Days': [],
+      Older: [],
+    };
+    for (const conv of conversations) {
+      buckets[getTimeBucket(conv.lastMessageAt)].push(conv);
+    }
+    return (['Today', 'Yesterday', 'Last 7 Days', 'Older'] as TimeBucket[])
+      .map((label) => ({ label, items: buckets[label] }))
+      .filter((group) => group.items.length > 0);
+  }, [data]);
+
   const conversations = data || [];
 
   return (
     <div className="mx-auto max-w-5xl p-6 lg:p-8 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Chat History</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-indigo-600 dark:text-cyan-400">
+            Session Archive
+          </p>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            Chat History
+          </h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Search, rename, resume, or delete your private AI conversations.
           </p>
         </div>
 
         <Button asChild>
-          <Link href="/chat">Start New Chat</Link>
+          <Link href="/chat">
+            <MessageSquarePlus className="h-4 w-4" strokeWidth={1.75} />
+            Start New Chat
+          </Link>
         </Button>
       </div>
 
       <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Search
+          className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+          strokeWidth={1.75}
+        />
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -111,9 +160,9 @@ export default function ChatHistoryPage() {
       </div>
 
       {isError ? (
-        <Card className="border-red-200 bg-red-50">
-          <CardContent className="p-6 flex items-center gap-3 text-red-800 text-sm">
-            <AlertCircle className="h-5 w-5" />
+        <Card className="border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10">
+          <CardContent className="p-6 flex items-center gap-3 text-rose-800 dark:text-rose-200 text-sm">
+            <AlertCircle className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" strokeWidth={1.75} />
             <span>{error instanceof Error ? error.message : 'Failed to load chat history'}</span>
           </CardContent>
         </Card>
@@ -126,65 +175,102 @@ export default function ChatHistoryPage() {
       ) : conversations.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center">
-            <MessageSquare className="mx-auto h-10 w-10 text-slate-300" />
-            <p className="mt-3 text-sm font-semibold text-slate-800">No conversations found</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Start an AI Chat session to explore your uploaded documents.
+            <MessageSquare className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" strokeWidth={1.5} />
+            <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+              No conversations found
             </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {search.trim()
+                ? 'Try adjusting your search query.'
+                : 'Start an AI Chat session to explore your uploaded documents.'}
+            </p>
+            {!search.trim() && (
+              <Button size="sm" className="mt-4" asChild>
+                <Link href="/chat">Open AI Chat</Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {conversations.map((conv) => (
-            <Card key={conv.id} className="hover:border-slate-300 transition-colors">
-              <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
-                <Link href={`/chat/${conv.id}`} className="flex items-start gap-3 min-w-0 flex-1">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    <MessageSquare className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900">{conv.title}</p>
-                    {conv.lastMessagePreview && (
-                      <p className="mt-0.5 truncate text-xs text-slate-500 max-w-xl">
-                        {conv.lastMessagePreview}
-                      </p>
-                    )}
-                    <p className="mt-1 text-xs text-slate-400">
-                      {conv.messageCount ?? 0} messages · Updated{' '}
-                      {formatRelativeTime(conv.lastMessageAt)}
-                    </p>
-                  </div>
-                </Link>
+        <div className="space-y-6">
+          {grouped.map((group) => (
+            <div key={group.label} className="space-y-3">
+              <div className="flex items-center gap-3">
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                  {group.label}
+                </h2>
+                <span className="h-px flex-1 bg-slate-200 dark:bg-slate-400/12" />
+              </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href={`/chat/${conv.id}`}>
-                      Open <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setRenameTarget(conv);
-                      setNewTitle(conv.title);
-                    }}
-                    title="Rename conversation"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                    onClick={() => setDeleteTarget(conv)}
-                    title="Delete conversation"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+              <div className="space-y-2.5">
+                {group.items.map((conv) => (
+                  <Card key={conv.id} className="glass-surface-hover">
+                    <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                      <Link
+                        href={`/chat/${conv.id}`}
+                        className="flex items-start gap-3.5 min-w-0 flex-1 group"
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-100 bg-violet-50 text-violet-600 dark:border-violet-400/25 dark:bg-violet-500/12 dark:text-violet-300 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                          <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-cyan-300 transition-colors">
+                            {conv.title}
+                          </p>
+                          {conv.lastMessagePreview && (
+                            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400 max-w-xl">
+                              {conv.lastMessagePreview}
+                            </p>
+                          )}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                            <span>{conv.messageCount ?? 0} messages</span>
+                            <span>·</span>
+                            <span>Updated {formatRelativeTime(conv.lastMessageAt)}</span>
+                            {conv.documentIds.length > 0 && (
+                              <>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-cyan-300">
+                                  <FileText className="h-3 w-3" strokeWidth={1.75} />
+                                  {conv.documentIds.length} scoped
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </Link>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={`/chat/${conv.id}`}>
+                            Open <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </Link>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setRenameTarget(conv);
+                            setNewTitle(conv.title);
+                          }}
+                          title="Rename conversation"
+                        >
+                          <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                          onClick={() => setDeleteTarget(conv)}
+                          title="Delete conversation"
+                        >
+                          <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       )}
@@ -243,8 +329,11 @@ export default function ChatHistoryPage() {
           <DialogHeader>
             <DialogTitle>Delete Conversation</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{deleteTarget?.title}</strong> and all its
-              messages?
+              Are you sure you want to delete{' '}
+              <strong className="text-slate-900 dark:text-slate-100">
+                {deleteTarget?.title}
+              </strong>{' '}
+              and all its messages?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

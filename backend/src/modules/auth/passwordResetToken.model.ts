@@ -3,6 +3,10 @@ import mongoose, { Document, Model, Schema } from 'mongoose';
 export interface IPasswordResetToken extends Document {
   userId: mongoose.Types.ObjectId;
   tokenHash: string;
+  otpHash?: string | null;
+  otpExpiresAt?: Date | null;
+  otpVerifiedAt?: Date | null;
+  attempts: number;
   expiresAt: Date;
   usedAt: Date | null;
   createdAt: Date;
@@ -20,6 +24,22 @@ const passwordResetTokenSchema = new Schema<IPasswordResetToken>(
       type: String,
       required: true,
       unique: true,
+    },
+    otpHash: {
+      type: String,
+      default: null,
+    },
+    otpExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    otpVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    attempts: {
+      type: Number,
+      default: 0,
     },
     expiresAt: {
       type: Date,

@@ -2,7 +2,12 @@ import bcrypt from 'bcryptjs';
 import { env } from '../../config/env';
 import { signAuthToken } from '../../middleware/auth.middleware';
 import { emailService } from '../../services/email/email.service';
-import { generateSecureToken, hashToken } from '../../utils/crypto';
+import {
+  generateNumericOtp,
+  generateSecureToken,
+  hashToken,
+  timingSafeEqualStrings,
+} from '../../utils/crypto';
 import {
   BadRequestError,
   ConflictError,
@@ -17,11 +22,14 @@ import {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  VerifyResetOtpInput,
 } from './auth.validation';
 import { PasswordResetTokenModel } from './passwordResetToken.model';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const RESET_OTP_TTL_MS = 2 * 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface PublicUserDto {
@@ -112,62 +120,189 @@ export class AuthService {
     return toPublicUser(user);
   }
 
-  async forgotPassword(input: ForgotPasswordInput): Promise<{ message: string }> {
+  async forgotPassword(
+    input: ForgotPasswordInput
+  ): Promise<{ message: string; otpExpiresInSeconds: number }> {
     const genericMessage =
-      'If an account exists with that email, a password reset link has been sent.';
+      'If an account exists with that email, a 6-digit verification code has been sent.';
 
     const user = await UserModel.findOne({ email: input.email });
     if (!user) {
-      return { message: genericMessage };
+      return { message: genericMessage, otpExpiresInSeconds: 120 };
+    }
+
+    const now = new Date();
+    const activeOtpRecord = await PasswordResetTokenModel.findOne({
+      userId: user._id,
+      usedAt: null,
+      otpExpiresAt: { $gt: now },
+    }).sort({ createdAt: -1 });
+
+    if (activeOtpRecord && activeOtpRecord.otpExpiresAt) {
+      const remainingSec = Math.max(
+        1,
+        Math.ceil((activeOtpRecord.otpExpiresAt.getTime() - now.getTime()) / 1000)
+      );
+      throw new BadRequestError(
+        `Please wait ${remainingSec}s before requesting a new verification code.`
+      );
     }
 
     // Invalidate previous active reset tokens for this user
     await PasswordResetTokenModel.updateMany(
       { userId: user._id, usedAt: null },
-      { $set: { usedAt: new Date() } }
+      { $set: { usedAt: now } }
     );
 
     const rawToken = generateSecureToken(32);
     const tokenHash = hashToken(rawToken);
+    const otp = generateNumericOtp(6);
+    const otpHash = hashToken(`${user._id.toString()}:${otp}`);
+    const otpExpiresAt = new Date(Date.now() + RESET_OTP_TTL_MS);
     const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
 
     await PasswordResetTokenModel.create({
       userId: user._id,
       tokenHash,
+      otpHash,
+      otpExpiresAt,
+      otpVerifiedAt: null,
+      attempts: 0,
       expiresAt,
       usedAt: null,
     });
 
     const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${rawToken}`;
-    await emailService.sendPasswordResetEmail(user.email, user.name, resetUrl);
+    await emailService.sendPasswordResetEmail(user.email, user.name, resetUrl, otp);
 
-    return { message: genericMessage };
+    return { message: genericMessage, otpExpiresInSeconds: 120 };
+  }
+
+  async verifyResetOtp(
+    input: VerifyResetOtpInput
+  ): Promise<{ verified: boolean; message: string }> {
+    const user = await UserModel.findOne({ email: input.email });
+    if (!user) {
+      throw new BadRequestError('Invalid or expired verification code');
+    }
+
+    const now = new Date();
+    const record = await PasswordResetTokenModel.findOne({
+      userId: user._id,
+      usedAt: null,
+    }).sort({ createdAt: -1 });
+
+    if (!record || !record.otpHash || !record.otpExpiresAt) {
+      throw new BadRequestError('Invalid or expired verification code');
+    }
+
+    if (record.otpExpiresAt <= now) {
+      throw new BadRequestError('Verification code has expired. Please request a new code.');
+    }
+
+    if (record.attempts >= MAX_OTP_ATTEMPTS) {
+      record.usedAt = now;
+      await record.save();
+      throw new BadRequestError(
+        'Too many incorrect attempts. Please request a new verification code.'
+      );
+    }
+
+    const expectedHash = hashToken(`${user._id.toString()}:${input.otp}`);
+    if (!timingSafeEqualStrings(expectedHash, record.otpHash)) {
+      record.attempts += 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        record.usedAt = now;
+      }
+      await record.save();
+      throw new BadRequestError('Invalid verification code');
+    }
+
+    record.otpVerifiedAt = now;
+    await record.save();
+
+    return {
+      verified: true,
+      message: 'Verification code confirmed. You can now set a new password.',
+    };
   }
 
   async resetPassword(input: ResetPasswordInput): Promise<{ message: string }> {
-    const tokenHash = hashToken(input.token);
     const now = new Date();
 
-    const resetRecord = await PasswordResetTokenModel.findOne({
-      tokenHash,
-      usedAt: null,
-      expiresAt: { $gt: now },
-    });
+    if ('token' in input) {
+      const tokenHash = hashToken(input.token);
 
-    if (!resetRecord) {
-      throw new BadRequestError('Password reset token is invalid or has expired');
+      const resetRecord = await PasswordResetTokenModel.findOne({
+        tokenHash,
+        usedAt: null,
+        expiresAt: { $gt: now },
+      });
+
+      if (!resetRecord) {
+        throw new BadRequestError('Password reset token is invalid or has expired');
+      }
+
+      const user = await UserModel.findById(resetRecord.userId).select('+passwordHash');
+      if (!user) {
+        throw new BadRequestError('Password reset token is invalid or has expired');
+      }
+
+      user.passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+      await user.save();
+
+      await PasswordResetTokenModel.updateMany(
+        { userId: user._id, usedAt: null },
+        { $set: { usedAt: now } }
+      );
+
+      return { message: 'Your password has been reset successfully. Please log in.' };
     }
 
-    const user = await UserModel.findById(resetRecord.userId).select('+passwordHash');
+    // OTP-based password reset
+    const user = await UserModel.findOne({ email: input.email }).select('+passwordHash');
     if (!user) {
-      throw new BadRequestError('Password reset token is invalid or has expired');
+      throw new BadRequestError('Invalid or expired verification code');
     }
 
-    const newPasswordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-    user.passwordHash = newPasswordHash;
+    const resetRecord = await PasswordResetTokenModel.findOne({
+      userId: user._id,
+      usedAt: null,
+    }).sort({ createdAt: -1 });
+
+    if (!resetRecord || !resetRecord.otpHash || !resetRecord.otpExpiresAt) {
+      throw new BadRequestError('Invalid or expired verification code');
+    }
+
+    if (resetRecord.attempts >= MAX_OTP_ATTEMPTS) {
+      resetRecord.usedAt = now;
+      await resetRecord.save();
+      throw new BadRequestError(
+        'Too many incorrect attempts. Please request a new verification code.'
+      );
+    }
+
+    const otpValidWindow =
+      resetRecord.otpExpiresAt > now ||
+      (resetRecord.otpVerifiedAt != null && resetRecord.expiresAt > now);
+
+    if (!otpValidWindow) {
+      throw new BadRequestError('Verification code has expired. Please request a new code.');
+    }
+
+    const expectedHash = hashToken(`${user._id.toString()}:${input.otp}`);
+    if (!timingSafeEqualStrings(expectedHash, resetRecord.otpHash)) {
+      resetRecord.attempts += 1;
+      if (resetRecord.attempts >= MAX_OTP_ATTEMPTS) {
+        resetRecord.usedAt = now;
+      }
+      await resetRecord.save();
+      throw new BadRequestError('Invalid verification code');
+    }
+
+    user.passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
     await user.save();
 
-    // Mark this token and any remaining unused tokens for this user as used
     await PasswordResetTokenModel.updateMany(
       { userId: user._id, usedAt: null },
       { $set: { usedAt: now } }

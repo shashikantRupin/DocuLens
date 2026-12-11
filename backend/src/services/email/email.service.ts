@@ -84,27 +84,44 @@ export class EmailService {
     this.provider = provider;
   }
 
-  async sendPasswordResetEmail(to: string, name: string, resetUrl: string): Promise<void> {
+  async sendPasswordResetEmail(
+    to: string,
+    name: string,
+    resetUrl: string,
+    otp?: string
+  ): Promise<void> {
     const safeName = escapeHtml(name);
     const safeUrl = escapeHtml(resetUrl);
+    const safeOtp = otp ? escapeHtml(otp) : '';
 
     await this.provider.send({
       to,
-      subject: 'Reset your ViralLens password',
+      subject: otp ? 'Reset your ViralLens password — Verification Code' : 'Reset your ViralLens password',
       html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; color: #0f172a;">
-          <h2 style="margin: 0 0 16px; font-size: 20px; color: #1d4ed8;">ViralLens</h2>
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px 24px; color: #0f172a; background: #ffffff;">
+          <h2 style="margin: 0 0 16px; font-size: 20px; color: #4f46e5;">ViralLens</h2>
           <p style="margin: 0 0 16px; line-height: 1.6;">Hi ${safeName},</p>
-          <p style="margin: 0 0 24px; line-height: 1.6;">
-            We received a request to reset your password. Click the button below to choose a new password. This link expires in <strong>15 minutes</strong> and can only be used once.
-          </p>
+          ${
+            safeOtp
+              ? `<p style="margin: 0 0 16px; line-height: 1.6;">
+                  Use the 6-digit verification code below to reset your password. This code expires in <strong>2 minutes</strong> and can only be used once.
+                </p>
+                <div style="margin: 0 0 24px; padding: 18px 24px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; text-align: center;">
+                  <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #0f172a;">
+                    ${safeOtp}
+                  </span>
+                </div>`
+              : `<p style="margin: 0 0 24px; line-height: 1.6;">
+                  We received a request to reset your password. Click the button below to choose a new password. This link expires in <strong>15 minutes</strong> and can only be used once.
+                </p>`
+          }
           <p style="margin: 0 0 24px;">
-            <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600;">
+            <a href="${safeUrl}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600;">
               Reset Password
             </a>
           </p>
           <p style="margin: 0 0 12px; font-size: 13px; color: #475569; line-height: 1.5;">
-            If the button does not work, copy and paste this URL into your browser:<br />
+            Or copy and paste this URL into your browser:<br />
             <span style="word-break: break-all;">${safeUrl}</span>
           </p>
           <p style="margin: 24px 0 0; font-size: 13px; color: #64748b;">
@@ -112,7 +129,9 @@ export class EmailService {
           </p>
         </div>
       `,
-      text: `Hi ${name},\n\nReset your ViralLens password using this link (expires in 15 minutes, single-use):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
+      text: otp
+        ? `Hi ${name},\n\nYour ViralLens password reset verification code is: ${otp}\nThis code expires in 2 minutes and can only be used once.\n\nAlternatively, reset using this link:\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`
+        : `Hi ${name},\n\nReset your ViralLens password using this link (expires in 15 minutes, single-use):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
     });
   }
 

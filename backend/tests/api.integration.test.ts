@@ -278,6 +278,67 @@ describe('ViralLens End-to-End Backend Integration', () => {
     expect(expiredRes.status).toBe(400);
   });
 
+  it('supports 6-digit OTP password reset with 2-minute cooldown and expiry', async () => {
+    await registerAndLogin('otp@example.com', 'Otp User', 'OldPass1!');
+
+    const forgotRes = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'otp@example.com' });
+    expect(forgotRes.status).toBe(200);
+    expect(forgotRes.body.data.otpExpiresInSeconds).toBe(120);
+
+    // Resend before 2-minute window ends is rejected
+    const earlyResend = await request(app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'otp@example.com' });
+    expect(earlyResend.status).toBe(400);
+
+    const resetEmail = capturedEmails.find((e) => e.to === 'otp@example.com' && e.subject.includes('Reset your ViralLens'));
+    expect(resetEmail).toBeDefined();
+    const otpMatch = resetEmail!.text.match(/verification code is:\s*(\d{6})/i);
+    expect(otpMatch).not.toBeNull();
+    const otp = otpMatch![1];
+
+    // Wrong OTP fails
+    const wrongOtpRes = await request(app)
+      .post('/api/auth/verify-reset-otp')
+      .send({ email: 'otp@example.com', otp: otp === '000000' ? '111111' : '000000' });
+    expect(wrongOtpRes.status).toBe(400);
+
+    // Correct OTP verifies
+    const verifyRes = await request(app)
+      .post('/api/auth/verify-reset-otp')
+      .send({ email: 'otp@example.com', otp });
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.body.data.verified).toBe(true);
+
+    // Reset password using email + otp
+    const resetRes = await request(app)
+      .post('/api/auth/reset-password')
+      .send({ email: 'otp@example.com', otp, password: 'NewOtpPass1!' });
+    expect(resetRes.status).toBe(200);
+
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'otp@example.com', password: 'NewOtpPass1!' });
+    expect(loginRes.status).toBe(200);
+
+    // Expired OTP is rejected
+    const user = await UserModel.findOne({ email: 'otp@example.com' });
+    await PasswordResetTokenModel.create({
+      userId: user!._id,
+      tokenHash: hashToken('expired-otp-record'),
+      otpHash: hashToken(`${user!._id.toString()}:654321`),
+      otpExpiresAt: new Date(Date.now() - 10_000),
+      expiresAt: new Date(Date.now() + 60_000),
+      usedAt: null,
+    });
+    const expiredOtpRes = await request(app)
+      .post('/api/auth/verify-reset-otp')
+      .send({ email: 'otp@example.com', otp: '654321' });
+    expect(expiredOtpRes.status).toBe(400);
+  });
+
   it('processes PDFs, answers with citations, rejects unanswerable queries, and prevents prompt injection', async () => {
     const { agent, csrfToken } = await registerAndLogin('rag@example.com', 'Rag User');
 

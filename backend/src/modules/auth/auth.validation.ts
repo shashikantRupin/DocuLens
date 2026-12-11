@@ -9,6 +9,11 @@ export const passwordSchema = z
   .regex(/[0-9]/, 'Password must include at least one number')
   .regex(/[^A-Za-z0-9]/, 'Password must include at least one special character');
 
+export const otpSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'Verification code must be a 6-digit number');
+
 export const registerSchema = z.object({
   name: z
     .string()
@@ -28,10 +33,22 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address').toLowerCase(),
 });
 
-export const resetPasswordSchema = z.object({
-  token: z.string().trim().min(10, 'Invalid or missing reset token'),
-  password: passwordSchema,
+export const verifyResetOtpSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address').toLowerCase(),
+  otp: otpSchema,
 });
+
+export const resetPasswordSchema = z.union([
+  z.object({
+    token: z.string().trim().min(10, 'Invalid or missing reset token'),
+    password: passwordSchema,
+  }),
+  z.object({
+    email: z.string().trim().email('Please enter a valid email address').toLowerCase(),
+    otp: otpSchema,
+    password: passwordSchema,
+  }),
+]);
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
@@ -45,5 +62,6 @@ export const verifyEmailSchema = z.object({
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type VerifyResetOtpInput = z.infer<typeof verifyResetOtpSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

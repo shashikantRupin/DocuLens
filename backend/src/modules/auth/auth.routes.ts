@@ -10,6 +10,7 @@ import {
   registerSchema,
   resetPasswordSchema,
   verifyEmailSchema,
+  verifyResetOtpSchema,
 } from './auth.validation';
 
 const router = Router();
@@ -34,6 +35,12 @@ router.post(
   authLimiter,
   validate({ body: forgotPasswordSchema }),
   authController.forgotPassword.bind(authController)
+);
+router.post(
+  '/verify-reset-otp',
+  authLimiter,
+  validate({ body: verifyResetOtpSchema }),
+  authController.verifyResetOtp.bind(authController)
 );
 router.post(
   '/reset-password',

@@ -22,6 +22,14 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReplaceDocumentDialog } from '@/features/documents/ReplaceDocumentDialog';
 import { FileTypeBadge, StatusBadge } from '@/features/documents/StatusBadge';
@@ -43,6 +51,7 @@ function DocumentDetailsContent() {
   const selectedPage = manualPage ?? initialPage;
   const [viewMode, setViewMode] = useState<'extracted' | 'pdf'>('extracted');
   const [replaceOpen, setReplaceOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const { data: docPagesData, isLoading, isError, error } = useQuery({
     queryKey: ['document-pages', documentId],
@@ -73,6 +82,7 @@ function DocumentDetailsContent() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['documents'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['command-documents'] }),
       ]);
       router.push('/documents');
     },
@@ -94,11 +104,11 @@ function DocumentDetailsContent() {
   if (isError || !docPagesData?.document) {
     return (
       <div className="mx-auto max-w-4xl p-6 lg:p-8">
-        <Card className="border-red-200 bg-red-50">
+        <Card className="border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10">
           <CardContent className="p-8 text-center space-y-3">
-            <AlertCircle className="mx-auto h-8 w-8 text-red-600" />
-            <p className="font-semibold text-red-900">Document unavailable</p>
-            <p className="text-sm text-red-700">
+            <AlertCircle className="mx-auto h-8 w-8 text-rose-500 dark:text-rose-400" strokeWidth={1.75} />
+            <p className="font-semibold text-slate-900 dark:text-slate-100">Document unavailable</p>
+            <p className="text-sm text-rose-700 dark:text-rose-200/80">
               {error instanceof Error ? error.message : 'Could not load this document.'}
             </p>
             <Button variant="outline" asChild>
@@ -122,16 +132,18 @@ function DocumentDetailsContent() {
         <div className="flex items-center gap-3 min-w-0">
           <Button variant="outline" size="icon" asChild>
             <Link href="/documents" aria-label="Back to documents">
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
             </Link>
           </Button>
           <FileTypeBadge mimeType={doc.mimeType} />
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="truncate text-xl font-bold text-slate-900">{doc.originalFilename}</h1>
+              <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                {doc.originalFilename}
+              </h1>
               <StatusBadge status={doc.processingStatus} />
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="font-mono text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
               {formatBytes(doc.fileSize)} · Active v{doc.activeVersionNumber || 1} ·{' '}
               {doc.pageCount} pages · {doc.chunkCount} chunks · Uploaded {formatDate(doc.createdAt)}
             </p>
@@ -139,58 +151,50 @@ function DocumentDetailsContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" asChild>
+          <Button size="sm" asChild>
             <Link href={`/chat?docId=${doc.id}`}>
-              <MessageSquare className="h-4 w-4" />
+              <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
               Chat with Document
             </Link>
           </Button>
           <Button variant="outline" size="sm" onClick={() => setReplaceOpen(true)}>
-            <Upload className="h-4 w-4" />
+            <Upload className="h-4 w-4" strokeWidth={1.75} />
             Replace Version
           </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={deleteMutation.isPending}
-            onClick={() => deleteMutation.mutate()}
-          >
-            {deleteMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Trash2 className="h-4 w-4" />
-            )}
+          <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
             Delete
           </Button>
         </div>
       </div>
 
       {doc.processingError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          <strong>Processing Error:</strong> {doc.processingError}
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+          <strong className="text-rose-900 dark:text-rose-100">Processing Error:</strong>{' '}
+          {doc.processingError}
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Document Viewer / Pages */}
         <Card className="lg:col-span-2 overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100 bg-slate-50/70 py-3.5">
+          <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200/80 bg-slate-50/70 dark:border-slate-400/12 dark:bg-[#070914]/60 py-3.5">
             <div>
               <CardTitle className="text-sm">Document Content &amp; Citations</CardTitle>
-              <CardDescription className="text-xs">
-                Inspect extracted pages, tables, or native PDF rendering
+              <CardDescription className="text-xs mt-0.5">
+                Inspect extracted pages, reconstructed tables, or native PDF rendering
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
               {isPdf && (
-                <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+                <div className="flex items-center rounded-xl border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-400/20 dark:bg-[#060711]/85">
                   <button
                     type="button"
                     onClick={() => setViewMode('extracted')}
-                    className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                       viewMode === 'extracted'
-                        ? 'bg-blue-50 text-blue-700'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-cyan-500/20 dark:text-cyan-200'
+                        : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                     }`}
                   >
                     Indexed Text
@@ -198,10 +202,10 @@ function DocumentDetailsContent() {
                   <button
                     type="button"
                     onClick={() => setViewMode('pdf')}
-                    className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                       viewMode === 'pdf'
-                        ? 'bg-blue-50 text-blue-700'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-cyan-500/20 dark:text-cyan-200'
+                        : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                     }`}
                   >
                     PDF Viewer
@@ -217,18 +221,18 @@ function DocumentDetailsContent() {
                 key={`${doc.id}-${selectedPage}`}
                 src={getDocumentFileUrl(doc.id, selectedPage)}
                 title={doc.originalFilename}
-                className="h-[640px] w-full border-0"
+                className="h-[640px] w-full border-0 bg-slate-50 dark:bg-[#060711]"
               />
             ) : pages.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
-                <FileText className="mx-auto h-8 w-8 text-slate-300 mb-2" />
+              <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                <FileText className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600 mb-2" strokeWidth={1.5} />
                 No indexed pages available for this document yet.
               </div>
             ) : (
               <div>
                 {/* Page Switcher */}
-                <div className="flex items-center justify-between border-b border-slate-100 px-5 py-2.5 bg-white">
-                  <span className="text-xs font-medium text-slate-600">
+                <div className="flex items-center justify-between border-b border-slate-100 px-5 py-2.5 bg-white dark:border-slate-400/10 dark:bg-[#070914]/40">
+                  <span className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
                     Page {activePageData?.pageNumber} of {doc.pageCount || pages.length}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -238,7 +242,7 @@ function DocumentDetailsContent() {
                       disabled={selectedPage <= 1}
                       onClick={() => setManualPage(Math.max(1, selectedPage - 1))}
                     >
-                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
                       Prev
                     </Button>
                     <Button
@@ -250,14 +254,16 @@ function DocumentDetailsContent() {
                       }
                     >
                       Next
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </Button>
                   </div>
                 </div>
 
                 {highlightText && (
-                  <div className="border-b border-amber-200 bg-amber-50/90 px-5 py-3 text-xs text-amber-900">
-                    <span className="font-semibold">Cited passage: </span>
+                  <div className="border-b border-amber-200 bg-amber-50/90 px-5 py-3 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
+                    <span className="font-semibold text-amber-950 dark:text-amber-100">
+                      Cited passage:{' '}
+                    </span>
                     {highlightText}
                   </div>
                 )}
@@ -272,20 +278,20 @@ function DocumentDetailsContent() {
                     return (
                       <div
                         key={chunk.id}
-                        className={`rounded-lg border p-4 text-sm leading-relaxed ${
+                        className={`rounded-xl border p-4 text-sm leading-relaxed transition-colors ${
                           isCited
-                            ? 'border-amber-400 bg-amber-50/70 shadow-xs'
-                            : 'border-slate-200 bg-white'
+                            ? 'border-amber-300 bg-amber-50/70 shadow-xs dark:border-amber-400/50 dark:bg-amber-500/10 dark:shadow-[0_0_24px_rgba(245,158,11,0.1)]'
+                            : 'border-slate-200/85 bg-slate-50/50 dark:border-slate-400/14 dark:bg-[#070914]/65'
                         }`}
                       >
-                        <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+                        <div className="mb-2.5 flex items-center justify-between font-mono text-[11px] text-slate-400">
                           <span>
                             Chunk #{chunk.chunkIndex + 1}
                             {chunk.sectionTitle ? ` · ${chunk.sectionTitle}` : ''}
                           </span>
-                          {chunk.hasTable && <Badge variant="secondary">Contains Table</Badge>}
+                          {chunk.hasTable && <Badge variant="blue">Contains Table</Badge>}
                         </div>
-                        <div className="prose prose-sm max-w-none prose-slate">
+                        <div className="prose-dark">
                           <ReactMarkdown remarkPlugins={[remarkGfm]}>{chunk.content}</ReactMarkdown>
                         </div>
                       </div>
@@ -299,44 +305,48 @@ function DocumentDetailsContent() {
 
         {/* Version History Sidebar */}
         <Card className="h-fit">
-          <CardHeader>
+          <CardHeader className="border-b border-slate-100 dark:border-slate-400/12 pb-4">
             <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-blue-600" />
+              <History className="h-4 w-4 text-indigo-600 dark:text-cyan-400" strokeWidth={1.75} />
               <CardTitle className="text-sm">Version History</CardTitle>
             </div>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs mt-1">
               Only the active version is searchable in RAG chat.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 pt-4">
             {!versionsData?.length ? (
-              <p className="text-xs text-slate-500">No version history available.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No version history available.
+              </p>
             ) : (
               versionsData.map((version) => (
                 <div
                   key={version.id}
-                  className={`rounded-lg border p-3.5 text-xs space-y-1.5 ${
+                  className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${
                     version.isActive
-                      ? 'border-blue-200 bg-blue-50/50'
-                      : 'border-slate-200 bg-white'
+                      ? 'border-indigo-200 bg-indigo-50/55 dark:border-cyan-400/35 dark:bg-cyan-500/[0.08]'
+                      : 'border-slate-200/80 bg-slate-50/60 dark:border-slate-400/12 dark:bg-[#070914]/55'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
                       Version {version.versionNumber}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      {version.isActive && <Badge variant="default">Active</Badge>}
+                      {version.isActive && <Badge variant="blue">Active</Badge>}
                       <StatusBadge status={version.processingStatus} />
                     </div>
                   </div>
-                  <p className="truncate text-slate-600">{version.originalFilename}</p>
-                  <p className="text-slate-400">
+                  <p className="truncate text-slate-600 dark:text-slate-300">
+                    {version.originalFilename}
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                     {formatBytes(version.fileSize)} · {version.chunkCount} chunks ·{' '}
                     {formatDate(version.createdAt)}
                   </p>
                   {version.processingError && (
-                    <p className="text-red-600">{version.processingError}</p>
+                    <p className="text-rose-600 dark:text-rose-400">{version.processingError}</p>
                   )}
                 </div>
               ))
@@ -345,11 +355,39 @@ function DocumentDetailsContent() {
         </Card>
       </div>
 
-      <ReplaceDocumentDialog
-        document={doc}
-        open={replaceOpen}
-        onOpenChange={setReplaceOpen}
-      />
+      <ReplaceDocumentDialog document={doc} open={replaceOpen} onOpenChange={setReplaceOpen} />
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Document</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to permanently delete{' '}
+              <strong className="text-slate-900 dark:text-slate-100">{doc.originalFilename}</strong>
+              ? This removes the stored file, all version records, and all indexed embeddings.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+            >
+              {deleteMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                'Delete Permanently'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
