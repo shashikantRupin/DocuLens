@@ -2,6 +2,33 @@ import { ApiErrorResponse, ApiSuccessResponse } from '@/types/api';
 
 const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
+const AUTH_TOKEN_STORAGE_KEY = 'virallens_auth_token';
+
+export function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null | undefined): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+export function clearAuthToken(): void {
+  setAuthToken(null);
+}
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -66,7 +93,12 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  if (isMutating) {
+  const authToken = getAuthToken();
+  if (authToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+
+  if (isMutating && !authToken) {
     const csrfToken = await ensureCsrfToken();
     if (csrfToken) {
       headers.set('X-CSRF-Token', csrfToken);
@@ -103,13 +135,17 @@ export async function uploadFileWithProgress<T>(
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<ApiSuccessResponse<T>> {
-  const csrfToken = await ensureCsrfToken();
+  const authToken = getAuthToken();
+  const csrfToken = authToken ? null : await ensureCsrfToken();
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_BASE_URL}${endpoint}`);
     xhr.withCredentials = true;
 
+    if (authToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+    }
     if (csrfToken) {
       xhr.setRequestHeader('X-CSRF-Token', csrfToken);
     }
@@ -157,4 +193,29 @@ export async function uploadFileWithProgress<T>(
 export function getDocumentFileUrl(documentId: string, page?: number): string {
   const base = `${API_BASE_URL}/documents/${documentId}/file`;
   return page && page > 0 ? `${base}#page=${page}` : base;
+}
+
+export async function fetchDocumentBlobUrl(
+  documentId: string,
+  signal?: AbortSignal
+): Promise<string> {
+  const headers = new Headers();
+  const authToken = getAuthToken();
+  if (authToken) {
+    headers.set('Authorization', `Bearer ${authToken}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}/documents/${documentId}/file`, {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new ApiClientError(`Unable to load PDF preview (${response.status})`, response.status);
+  }
+
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
 }

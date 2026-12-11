@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { signupFormSchema, SignupFormValues } from '@/features/auth/authSchemas';
 import { useAuth } from '@/hooks/useAuth';
-import { ApiClientError, apiFetch } from '@/lib/api';
+import { ApiClientError, apiFetch, setAuthToken } from '@/lib/api';
 import { UserDto } from '@/types/api';
 
 export default function SignupPage() {
@@ -53,7 +53,7 @@ export default function SignupPage() {
   const onSubmit = async (values: SignupFormValues) => {
     setServerError(null);
     try {
-      const res = await apiFetch<{ user: UserDto }>('/auth/register', {
+      const res = await apiFetch<{ user: UserDto; token?: string }>('/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           name: values.name,
@@ -61,6 +61,9 @@ export default function SignupPage() {
           password: values.password,
         }),
       });
+      if (res.data.token) {
+        setAuthToken(res.data.token);
+      }
       setAuthenticatedUser(res.data.user);
       toast.success('Account created! Welcome to ViralLens.');
       router.push('/dashboard');

@@ -2,7 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
-import { env } from './config/env';
+import { getAllowedOrigins, isAllowedOrigin } from './config/env';
 import { csrfProtection } from './middleware/csrf.middleware';
 import { errorHandler } from './middleware/error.middleware';
 import { generalApiLimiter } from './middleware/rateLimit.middleware';
@@ -18,13 +18,15 @@ export function createApp() {
 
   app.set('trust proxy', 1);
 
+  const allowedOrigins = getAllowedOrigins();
+
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          frameAncestors: ["'self'", env.FRONTEND_URL],
+          frameAncestors: ["'self'", ...allowedOrigins],
         },
       },
       frameguard: false,
@@ -33,7 +35,13 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: env.FRONTEND_URL,
+      origin(origin, callback) {
+        if (isAllowedOrigin(origin)) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],

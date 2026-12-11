@@ -15,7 +15,7 @@ export class AuthController {
       const { user, token } = await authService.register(req.body);
       setAuthCookie(res, token);
       const csrfToken = setCsrfCookie(res);
-      sendSuccess(res, { user, csrfToken }, 201, 'Account created successfully');
+      sendSuccess(res, { user, token, csrfToken }, 201, 'Account created successfully');
     } catch (err) {
       next(err);
     }
@@ -26,7 +26,7 @@ export class AuthController {
       const { user, token } = await authService.login(req.body);
       setAuthCookie(res, token);
       const csrfToken = setCsrfCookie(res);
-      sendSuccess(res, { user, csrfToken }, 200, 'Logged in successfully');
+      sendSuccess(res, { user, token, csrfToken }, 200, 'Logged in successfully');
     } catch (err) {
       next(err);
     }

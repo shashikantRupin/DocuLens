@@ -31,9 +31,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AuthenticatedPdfFrame } from '@/features/documents/AuthenticatedPdfFrame';
 import { ReplaceDocumentDialog } from '@/features/documents/ReplaceDocumentDialog';
 import { FileTypeBadge, StatusBadge } from '@/features/documents/StatusBadge';
-import { apiFetch, getDocumentFileUrl } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { formatBytes, formatDate } from '@/lib/utils';
 import { DocumentDto, DocumentPageDto, DocumentVersionDto } from '@/types/api';
 
@@ -237,9 +238,9 @@ function DocumentDetailsContent() {
 
           <CardContent className="p-0">
             {viewMode === 'pdf' && isPdf ? (
-              <iframe
-                key={`${doc.id}-${selectedPage}`}
-                src={getDocumentFileUrl(doc.id, selectedPage)}
+              <AuthenticatedPdfFrame
+                documentId={doc.id}
+                page={selectedPage}
                 title={doc.originalFilename}
                 className="h-[640px] w-full border-0 bg-slate-50 dark:bg-[#060711]"
               />

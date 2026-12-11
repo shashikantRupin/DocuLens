@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { env } from '../config/env';
+import { env, isAllowedOrigin } from '../config/env';
 import { generateSecureToken, timingSafeEqualStrings } from '../utils/crypto';
 import { ForbiddenError } from '../utils/errors';
 import { AUTH_COOKIE_NAME } from './auth.middleware';
@@ -38,19 +38,19 @@ export function csrfProtection(req: Request, _res: Response, next: NextFunction)
     return;
   }
 
-  // Only enforce CSRF when cookie-based auth is present on the request
-  // (or when a CSRF cookie exists without a Bearer authorization header).
+  // Bearer-authenticated requests cannot be forged via ambient browser cookies,
+  // so skip double-submit CSRF validation when an Authorization Bearer header is sent.
   const hasAuthCookie = Boolean(req.cookies?.[AUTH_COOKIE_NAME]);
   const hasBearerHeader = Boolean(req.headers.authorization?.startsWith('Bearer '));
 
-  if (!hasAuthCookie && hasBearerHeader) {
+  if (hasBearerHeader) {
     next();
     return;
   }
 
   if (hasAuthCookie) {
-    const origin = req.headers.origin;
-    if (origin && origin !== env.FRONTEND_URL) {
+    const origin = req.headers.origin?.replace(/\/+$/, '');
+    if (origin && !isAllowedOrigin(origin)) {
       next(new ForbiddenError('Invalid request origin'));
       return;
     }

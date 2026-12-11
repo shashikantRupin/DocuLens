@@ -15,7 +15,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { apiFetch, getDocumentFileUrl } from '@/lib/api';
+import { AuthenticatedPdfFrame } from '@/features/documents/AuthenticatedPdfFrame';
+import { apiFetch } from '@/lib/api';
 import { CitationDto, DocumentDto, DocumentPageDto } from '@/types/api';
 
 interface DocumentViewerPanelProps {
@@ -141,9 +142,9 @@ export function DocumentViewerPanel({ citation, onClose }: DocumentViewerPanelPr
             <span className="text-sm">Loading source page...</span>
           </div>
         ) : mode === 'pdf' && isPdf ? (
-          <iframe
-            key={`${citation.documentId}-${page}`}
-            src={getDocumentFileUrl(citation.documentId, page)}
+          <AuthenticatedPdfFrame
+            documentId={citation.documentId}
+            page={page}
             title={citation.documentName}
             className="h-full min-h-[500px] w-full border-0 bg-slate-50 dark:bg-[#060711]"
           />

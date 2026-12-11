@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '@/lib/api';
+import { ApiClientError, apiFetch, clearAuthToken } from '@/lib/api';
 import { UserDto } from '@/types/api';
 
 interface AuthContextValue {
@@ -26,7 +26,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await apiFetch<{ user: UserDto }>('/auth/me');
         return res.data.user;
-      } catch {
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 401) {
+          clearAuthToken();
+        }
         return null;
       }
     },
@@ -52,6 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Clear local session state even if network fails
     } finally {
+      clearAuthToken();
       queryClient.setQueryData(['auth-me'], null);
       queryClient.clear();
       router.push('/login');

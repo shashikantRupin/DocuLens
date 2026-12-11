@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { loginFormSchema, LoginFormValues } from '@/features/auth/authSchemas';
 import { useAuth } from '@/hooks/useAuth';
-import { ApiClientError, apiFetch } from '@/lib/api';
+import { ApiClientError, apiFetch, setAuthToken } from '@/lib/api';
 import { UserDto } from '@/types/api';
 
 function LoginFormContent() {
@@ -66,10 +66,13 @@ function LoginFormContent() {
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
-      const res = await apiFetch<{ user: UserDto }>('/auth/login', {
+      const res = await apiFetch<{ user: UserDto; token?: string }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(values),
       });
+      if (res.data.token) {
+        setAuthToken(res.data.token);
+      }
       setAuthenticatedUser(res.data.user);
       toast.success('Welcome back!');
       router.push(nextPath);
