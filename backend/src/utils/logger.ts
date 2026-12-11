@@ -11,8 +11,8 @@ const SENSITIVE_KEYS = new Set([
   'authorization',
   'cookie',
   'apikey',
-  'openai_api_key',
   'groq_api_key',
+  'gemini_api_key',
   'email_pass',
   'smtp_pass',
   'mongo_uri',
@@ -23,8 +23,9 @@ function redactValue(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') {
     if (
       value.startsWith('Bearer ') ||
-      value.startsWith('sk-') ||
       value.startsWith('gsk_') ||
+      value.startsWith('AQ.') ||
+      value.startsWith('AIza') ||
       value.startsWith('re_')
     ) {
       return '[REDACTED]';

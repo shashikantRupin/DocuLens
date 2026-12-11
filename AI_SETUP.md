@@ -6,12 +6,12 @@ This document describes the AI configuration, core system prompts, RAG retrieval
 
 ## 1. AI Model Configuration
 
-ViralLens defaults to a **100% free-of-cost AI stack** while remaining configurable for OpenAI:
+ViralLens uses **Groq** for grounded LLM chat completions and **Google Gemini** for 768-dimensional semantic embeddings:
 
-- **Embeddings (Free Local)**: `@huggingface/transformers` running `Xenova/all-MiniLM-L6-v2` (`384` dimensions, mean-pooled & L2-normalized) locally inside Node.js (`EMBEDDING_PROVIDER=local`).
-- **Chat Completions (Free Groq Tier)**: Groq API (`https://api.groq.com/openai/v1`) via the OpenAI-compatible SDK using `openai/gpt-oss-120b` with `reasoning_effort: "low"` and low temperature (`0.1`) (`AI_PROVIDER=groq`).
-- **Optional Paid Fallback**: Set `AI_PROVIDER=openai` and/or `EMBEDDING_PROVIDER=openai` with `OPENAI_API_KEY`.
-- **Vector Retrieval**: MongoDB Atlas `$vectorSearch` (`ATLAS_VECTOR_INDEX_NAME=vector_index`), `RAG_TOP_K=6`, `RAG_MIN_SCORE=0.62`.
+- **Embeddings**: Google Gemini (`@google/genai`) using `gemini-embedding-001` with `outputDimensionality: 768`, `RETRIEVAL_DOCUMENT` task type for document chunks, and `RETRIEVAL_QUERY` task type for user questions (`EMBEDDING_DIMENSIONS=768`).
+- **Chat Completions**: Groq (`groq-sdk`) using `openai/gpt-oss-120b` with `reasoning_effort: "low"` and low temperature (`0.1`).
+- **Resilience**: Both providers use exponential-backoff retry (`withProviderRetry`) for transient `429` / `5xx` responses and map rate-limit/auth failures cleanly without leaking API keys.
+- **Vector Retrieval**: MongoDB Atlas `$vectorSearch` (`ATLAS_VECTOR_INDEX_NAME=vector_index`, `768` dimensions), `RAG_TOP_K=6`, `RAG_MIN_SCORE=0.62`.
 
 ---
 

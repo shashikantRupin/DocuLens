@@ -243,7 +243,7 @@ export default function LandingPage() {
               {[
                 ['01', 'Upload & Validate', 'Drag and drop PDF, DOCX, or TXT files with strict type and size validation.'],
                 ['02', 'Extract & Chunk', 'Parse pages, reconstruct tables into Markdown, and build overlapping chunks.'],
-                ['03', 'Vector Index', 'Generate OpenAI embeddings and store them with userId & active-version metadata.'],
+                ['03', 'Vector Index', 'Generate 768-dim Gemini embeddings and store them with userId & active-version metadata.'],
                 ['04', 'Grounded Chat', 'Retrieve top matches, enforce relevance thresholds, and cite exact page numbers.'],
               ].map(([step, heading, body]) => (
                 <div key={step} className="rounded-xl border border-slate-200 bg-white p-5">

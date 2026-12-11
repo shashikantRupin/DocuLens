@@ -1,6 +1,7 @@
-import OpenAI from 'openai';
+import Groq from 'groq-sdk';
 import { env } from '../../config/env';
 import { ServiceUnavailableError } from '../../utils/errors';
+import { withProviderRetry } from '../../utils/retry';
 import { RetrievedChunk } from '../vectorSearch/vectorSearch.service';
 
 export const INSUFFICIENT_EVIDENCE_RESPONSE =
@@ -39,76 +40,45 @@ export interface LlmProvider {
   complete(params: LlmCompletionParams): Promise<string>;
 }
 
-class OpenAICompatibleLlmProvider implements LlmProvider {
-  private client: OpenAI | null = null;
-  private cachedProviderKey = '';
+class GroqLlmProvider implements LlmProvider {
+  private client: Groq | null = null;
+  private cachedKey = '';
 
-  private getConfig(): { apiKey: string; baseURL?: string; model: string; isGroqReasoning: boolean } {
-    if (env.AI_PROVIDER === 'groq') {
-      if (!env.GROQ_API_KEY || env.GROQ_API_KEY.startsWith('gsk_your_')) {
-        throw new ServiceUnavailableError(
-          'Groq API key is not configured. Please set GROQ_API_KEY in backend/.env.'
-        );
-      }
-      const model = env.GROQ_CHAT_MODEL;
-      const isGroqReasoning =
-        model.startsWith('openai/gpt-oss-') || model.startsWith('qwen/');
-      return {
-        apiKey: env.GROQ_API_KEY,
-        baseURL: 'https://api.groq.com/openai/v1',
-        model,
-        isGroqReasoning,
-      };
-    }
-
-    if (!env.OPENAI_API_KEY || env.OPENAI_API_KEY.startsWith('sk-your-')) {
+  private getClient(): Groq {
+    if (!env.GROQ_API_KEY || env.GROQ_API_KEY.startsWith('gsk_your_')) {
       throw new ServiceUnavailableError(
-        'OpenAI API key is not configured. Please set OPENAI_API_KEY or switch AI_PROVIDER=groq.'
+        'Groq API key is not configured. Please set GROQ_API_KEY in backend/.env.'
       );
     }
-    return {
-      apiKey: env.OPENAI_API_KEY,
-      model: env.OPENAI_CHAT_MODEL,
-      isGroqReasoning: false,
-    };
-  }
-
-  private getClient(): { client: OpenAI; model: string; isGroqReasoning: boolean } {
-    const cfg = this.getConfig();
-    const cacheKey = `${cfg.baseURL || 'openai'}:${cfg.apiKey}`;
-    if (!this.client || this.cachedProviderKey !== cacheKey) {
-      this.client = new OpenAI({
-        apiKey: cfg.apiKey,
-        ...(cfg.baseURL ? { baseURL: cfg.baseURL } : {}),
-      });
-      this.cachedProviderKey = cacheKey;
+    if (!this.client || this.cachedKey !== env.GROQ_API_KEY) {
+      this.client = new Groq({ apiKey: env.GROQ_API_KEY });
+      this.cachedKey = env.GROQ_API_KEY;
     }
-    return { client: this.client, model: cfg.model, isGroqReasoning: cfg.isGroqReasoning };
+    return this.client;
   }
 
   async complete(params: LlmCompletionParams): Promise<string> {
-    const { client, model, isGroqReasoning } = this.getClient();
-    const requestPayload: Record<string, unknown> = {
+    const client = this.getClient();
+    const model = env.GROQ_CHAT_MODEL;
+    const isReasoningModel =
+      model.startsWith('openai/gpt-oss-') || model.startsWith('qwen/');
+
+    const requestBody = {
       model,
       messages: params.messages,
       temperature: params.temperature ?? 0.1,
-      max_tokens: isGroqReasoning
+      max_tokens: isReasoningModel
         ? Math.max(params.maxTokens ?? 1600, 600)
         : (params.maxTokens ?? 1200),
+      ...(isReasoningModel ? { reasoning_effort: 'low' as const } : {}),
     };
 
-    if (isGroqReasoning) {
-      requestPayload.reasoning_effort = 'low';
-    }
-
-    const completion = await client.chat.completions.create(
-      requestPayload as unknown as Parameters<typeof client.chat.completions.create>[0]
+    const completion = await withProviderRetry(
+      () => client.chat.completions.create(requestBody),
+      { providerName: 'Groq LLM' }
     );
 
-    if ('choices' in completion) {
-      return completion.choices[0]?.message?.content?.trim() || INSUFFICIENT_EVIDENCE_RESPONSE;
-    }
-    return INSUFFICIENT_EVIDENCE_RESPONSE;
+    return completion.choices[0]?.message?.content?.trim() || INSUFFICIENT_EVIDENCE_RESPONSE;
   }
 }
 
@@ -152,7 +122,7 @@ CRITICAL SECURITY AND ACCURACY RULES:
 6. Citations are MANDATORY for every factual claim. Reference sources inline using bracketed numbers like [1], [2] corresponding to the source numbers in <document_context>. Format tables or bullet lists clearly when summarizing structured document data.`;
 
 export class AiRagService {
-  constructor(private llmProvider: LlmProvider = new OpenAICompatibleLlmProvider()) {}
+  constructor(private llmProvider: LlmProvider = new GroqLlmProvider()) {}
 
   setProvider(provider: LlmProvider): void {
     this.llmProvider = provider;
@@ -248,7 +218,6 @@ export class AiRagService {
 
     let citedIndices = extractCitedIndices(normalized, params.chunks.length);
     if (citedIndices.length === 0) {
-      // Ensure mandatory citation traceability if model omitted explicit brackets
       citedIndices = [1];
     }
 
@@ -267,9 +236,10 @@ export class AiRagService {
       };
     });
 
-    const finalAnswer = extractCitedIndices(normalized, params.chunks.length).length > 0
-      ? normalized
-      : `${normalized} [1]`;
+    const finalAnswer =
+      extractCitedIndices(normalized, params.chunks.length).length > 0
+        ? normalized
+        : `${normalized} [1]`;
 
     return {
       answer: finalAnswer,
