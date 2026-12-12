@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Security files, keys & credentials
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.secret
+*credentials*.json
+
+# Test files & artifacts
+tests/
+__tests__/
+*.test.*
+*.spec.*
+.test-uploads/
+coverage/
+.vitest/
+
+# Build outputs & TypeScript caches
+dist/
+build/
+*.tsbuildinfo
+
+# Local uploaded files & logs
+uploads/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
